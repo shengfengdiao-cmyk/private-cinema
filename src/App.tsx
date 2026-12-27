@@ -1050,6 +1050,73 @@ export default function App() {
     }
   }, [previousViewBeforeSubFeed]);
 
+  // --- 手机左滑/系统返回：返回上一级而不是退出页面 ---
+  const navStackRef = useRef<
+    Array<{
+      tab: AppTab;
+      personId: string | null;
+      feedContext: FeedContext;
+      pureMode: boolean;
+      uploadOpen: boolean;
+    }>
+  >([]);
+  const restoringNavRef = useRef(false);
+  const navKey = [
+    activeTab,
+    selectedPersonId || '',
+    feedContext.fromSubView ? `sub:${feedContext.label}` : 'root',
+    feedPureMode ? 'pure' : '',
+    uploadOpen ? 'upload' : '',
+  ].join('|');
+  const lastNavKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const snapshot = {
+      tab: activeTab,
+      personId: selectedPersonId,
+      feedContext,
+      pureMode: feedPureMode,
+      uploadOpen,
+    };
+    if (lastNavKeyRef.current === null) {
+      // 首次进入：压一条守卫历史，左滑返回先落到这里
+      lastNavKeyRef.current = navKey;
+      navStackRef.current = [snapshot];
+      window.history.pushState({ pcGuard: true }, '');
+      return;
+    }
+    if (restoringNavRef.current) {
+      restoringNavRef.current = false;
+      lastNavKeyRef.current = navKey;
+      return;
+    }
+    if (navKey !== lastNavKeyRef.current) {
+      lastNavKeyRef.current = navKey;
+      navStackRef.current.push(snapshot);
+      window.history.pushState({ pcGuard: true }, '');
+    }
+  }, [navKey, activeTab, selectedPersonId, feedContext, feedPureMode, uploadOpen]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const stack = navStackRef.current;
+      if (stack.length > 1) {
+        stack.pop();
+        const prev = stack[stack.length - 1];
+        restoringNavRef.current = true;
+        setActiveTab(prev.tab);
+        setSelectedPersonId(prev.personId);
+        setFeedContext(prev.feedContext);
+        setFeedPureMode(prev.pureMode);
+        setUploadOpen(prev.uploadOpen);
+      }
+      // 始终补一条守卫历史，下一次左滑仍由站内处理；已在最上层时停留在当前页
+      window.history.pushState({ pcGuard: true }, '');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   // --- Privacy Config Updates ---
   const handleUpdatePrivacyConfig = useCallback(
     (patch: Partial<PrivacyConfig>) => {
