@@ -925,8 +925,9 @@ export const FeedSlide = memo(
           </div>
         )}
 
-        {/* Center paused overlay indicator for video and album */}
+        {/* Center paused overlay indicator for video and album (hidden in pure mode, playback stays paused) */}
         {isActive &&
+          !pureMode &&
           ((item.kind === 'video' &&
             mediaUrl &&
             !loadError &&
