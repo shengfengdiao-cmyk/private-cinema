@@ -831,19 +831,6 @@ export const FeedSlide = memo(
               })}
             </div>
 
-            {/* Slide counter pill */}
-            {isActive && !pureMode && albumSlides.length > 1 && (
-              <div className="pointer-events-none absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1 text-[11px] font-medium text-white/95 shadow-lg backdrop-blur-md sm:top-16">
-                <Layers className="h-3 w-3 text-rose-400" />
-                <span className="font-mono">
-                  {safeSlideIndex + 1} / {albumSlides.length}
-                </span>
-                {albumPaused && (
-                  <span className="text-[10px] text-rose-300">· 已暂停</span>
-                )}
-              </div>
-            )}
-
             {/* Left / Right horizontal chevron controls (no touchstart stopPropagation so UP swipes still pass through) */}
             {isActive && !pureMode && albumSlides.length > 1 && (
               <>
@@ -992,10 +979,7 @@ export const FeedSlide = memo(
 
         {/* Bottom gradient vignette for text legibility */}
         {!pureMode && (
-          <>
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-black/65 via-black/20 to-transparent" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-black/80 via-black/30 to-transparent md:h-44" />
-          </>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-black/80 via-black/30 to-transparent md:h-44" />
         )}
 
         {/* Video Progress Scrubber: outer wrapper does NOT stopPropagation on touchstart so UP swipes work from bottom area */}

@@ -20,8 +20,6 @@ import {
   Lock,
   Maximize2,
   Minimize2,
-  Repeat,
-  Shuffle,
   Trash2,
   UserCheck,
   Volume2,
@@ -110,8 +108,6 @@ export function DouyinFeed({
   feedContext,
   filterMode,
   onFilterModeChange,
-  isShuffled,
-  onToggleShuffle,
   pureMode: controlledPureMode,
   onPureModeChange,
   isLocked,
@@ -151,7 +147,7 @@ export function DouyinFeed({
   const [muted, setMuted] = useState(false);
   const [fitMode, setFitMode] = useState<VideoFitMode>('contain');
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [autoAdvance, setAutoAdvance] = useState(false);
+  const autoAdvance = false;
   const [internalPureMode, setInternalPureMode] = useState(false);
   const pureMode = controlledPureMode ?? internalPureMode;
   const setPureMode = useCallback(
@@ -979,93 +975,17 @@ export function DouyinFeed({
         ))}
       </div>
 
-      {/* TOP FLOATING HEADER */}
-      {!pureMode && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-3 pt-3 sm:px-5 sm:pt-4">
-          <div className="pointer-events-auto flex items-center gap-2">
-            {feedContext.fromSubView ? (
-              <button
-                type="button"
-                onClick={onExitSubView}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/75"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span className="max-w-[140px] truncate">{feedContext.label}</span>
-              </button>
-            ) : (
-              <div className="inline-flex items-center rounded-full border border-white/15 bg-black/45 p-0.5 text-xs backdrop-blur-md">
-                {(['all', 'video', 'image'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onFilterModeChange(mode)}
-                    className={`rounded-full px-3 py-1 font-medium transition ${
-                      filterMode === mode
-                        ? 'bg-white text-black shadow'
-                        : 'text-white/75 hover:text-white'
-                    }`}
-                  >
-                    {mode === 'all' ? '全部' : mode === 'video' ? '视频' : '图集/照片'}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                onToggleShuffle();
-                showToast(isShuffled ? '已恢复默认排序' : '已开启随机漫游');
-              }}
-              title="随机漫游"
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs backdrop-blur-md transition ${
-                isShuffled
-                  ? 'border-rose-400/50 bg-rose-500/25 text-rose-200'
-                  : 'border-white/15 bg-black/45 text-white/80 hover:bg-black/70'
-              }`}
-            >
-              <Shuffle className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">随机</span>
-            </button>
-          </div>
-
-          <div className="pointer-events-auto flex items-center gap-2">
-            <span className="rounded-full border border-white/10 bg-black/45 px-2.5 py-1 font-mono text-[11px] text-white/80 backdrop-blur-md">
-              {safeIndex + 1} / {items.length}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAutoAdvance((v) => {
-                  const next = !v;
-                  showToast(next ? '已开启播完自动下一个' : '已切换为单曲循环');
-                  return next;
-                });
-              }}
-              title={autoAdvance ? '自动连播下一个' : '单曲循环'}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs backdrop-blur-md transition ${
-                autoAdvance
-                  ? 'border-rose-400/50 bg-rose-500/25 text-rose-200'
-                  : 'border-white/15 bg-black/45 text-white/80 hover:bg-black/70'
-              }`}
-            >
-              <Repeat className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {autoAdvance ? '连播' : '循环'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onLockNow}
-              title="一键锁屏 (快捷键 L)"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:border-rose-400/50 hover:bg-rose-500/25"
-            >
-              <Lock className="h-3.5 w-3.5 text-rose-400" />
-              <span className="hidden sm:inline">锁屏</span>
-            </button>
-          </div>
+      {/* TOP FLOATING BACK BUTTON (sub-view only) */}
+      {!pureMode && feedContext.fromSubView && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-start px-3 pt-3 sm:px-5 sm:pt-4">
+          <button
+            type="button"
+            onClick={onExitSubView}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/75"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span className="max-w-[140px] truncate">{feedContext.label}</span>
+          </button>
         </div>
       )}
 
