@@ -175,7 +175,7 @@ export default function App() {
     fromSubView: false,
   });
   const [filterMode, setFilterMode] = useState<FeedFilterMode>('all');
-  const [isShuffled, setIsShuffled] = useState(false);
+  const [isShuffled, setIsShuffled] = useState(true);
   const [shuffleOrder, setShuffleOrder] = useState<string[]>([]);
   const [feedIndex, setFeedIndex] = useState(0);
   const [feedPureMode, setFeedPureMode] = useState(false);
@@ -801,6 +801,20 @@ export default function App() {
     }
     return list;
   }, [allPlayableItems, itemsById, feedContext, filterMode]);
+
+  // 每次打开页面随机排序：媒体加载完成后生成一次随机顺序，本次会话内保持不变
+  const shuffleSeededRef = useRef(false);
+  useEffect(() => {
+    if (shuffleSeededRef.current || allPlayableItems.length === 0) return;
+    shuffleSeededRef.current = true;
+    const ids = allPlayableItems.map((i) => i.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    setShuffleOrder(ids);
+    setFeedIndex(0);
+  }, [allPlayableItems]);
 
   const feedItems = useMemo<MediaItem[]>(() => {
     if (!isShuffled || shuffleOrder.length === 0) return baseFeedItems;
