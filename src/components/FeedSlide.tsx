@@ -137,6 +137,28 @@ export const FeedSlide = memo(
     const [showAutoMutedTip, setShowAutoMutedTip] = useState(false);
     const [tapFeedback, setTapFeedback] = useState<'play' | 'pause' | null>(null);
     const [photoZoomed, setPhotoZoomed] = useState(false);
+    // Pinch / double-tap zoom (images, albums, videos; incl. pure mode)
+    const [zoom, setZoom] = useState<{ scale: number; x: number; y: number }>({
+      scale: 1,
+      x: 0,
+      y: 0,
+    });
+    const zoomRef = useRef(zoom);
+    zoomRef.current = zoom;
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const pinchRef = useRef<{
+      mode: 'pinch' | 'pan';
+      startDist: number;
+      startScale: number;
+      startX: number;
+      startY: number;
+      lastMidX: number;
+      lastMidY: number;
+      moved: boolean;
+    } | null>(null);
+    const tapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+    const touchStartRef = useRef<{ t: number; x: number; y: number } | null>(null);
+    const suppressClickRef = useRef(0);
     const [fullImageLoaded, setFullImageLoaded] = useState<boolean>(() =>
       isImageDecoded(item.staticUrl),
     );
@@ -153,11 +175,35 @@ export const FeedSlide = memo(
       : 0;
     const activeAlbumSlide = isAlbum ? albumSlides[safeSlideIndex] : null;
 
+    const clampZoom = useCallback(
+      (scale: number, x: number, y: number) => {
+        const el = stageRef.current;
+        const w = el?.clientWidth || window.innerWidth;
+        const h = el?.clientHeight || window.innerHeight;
+        const maxX = Math.max(0, ((scale - 1) * w) / 2);
+        const maxY = Math.max(0, ((scale - 1) * h) / 2);
+        return {
+          scale,
+          x: Math.max(-maxX, Math.min(maxX, x)),
+          y: Math.max(-maxY, Math.min(maxY, y)),
+        };
+      },
+      [],
+    );
+    const resetZoom = useCallback(() => {
+      pinchRef.current = null;
+      setZoom({ scale: 1, x: 0, y: 0 });
+      setPhotoZoomed(false);
+    }, []);
+    useEffect(() => {
+      resetZoom();
+    }, [item.id, safeSlideIndex, isActive, resetZoom]);
+
     const mediaUrl =
       item.staticUrl ?? (mediaState?.id === item.id ? mediaState.url : null);
     const loadError =
       decodeError || (mediaState?.id === item.id ? mediaState.error : null);
-    const effectiveZoomed = isActive && photoZoomed;
+    const effectiveZoomed = isActive && (photoZoomed || zoom.scale > 1.01);
     const effectiveAutoMutedTip = isActive && showAutoMutedTip;
 
     // Acquire and release Object URL lazily for local FS/IDB items
@@ -301,6 +347,7 @@ export const FeedSlide = memo(
         !isActive ||
         isPausedExternally ||
         albumPaused ||
+        zoom.scale > 1.01 ||
         albumSlides.length <= 1
       ) {
         return;
@@ -352,6 +399,7 @@ export const FeedSlide = memo(
       isActive,
       isPausedExternally,
       albumPaused,
+      zoom.scale,
       albumSlides.length,
       safeSlideIndex,
       autoAdvance,
@@ -644,8 +692,138 @@ export const FeedSlide = memo(
       }
     };
 
+
+    // --- Pinch zoom / pan / double-tap (capture phase: wins over feed & album swipes) ---
+    const zoomTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!isActive) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, input, [role="tab"]')) return;
+      if (e.touches.length === 2) {
+        // no stopPropagation: parent feed must cancel its pending vertical drag
+        const [a, b] = [e.touches[0], e.touches[1]];
+        pinchRef.current = {
+          mode: 'pinch',
+          startDist: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+          startScale: zoomRef.current.scale,
+          startX: zoomRef.current.x,
+          startY: zoomRef.current.y,
+          lastMidX: (a.clientX + b.clientX) / 2,
+          lastMidY: (a.clientY + b.clientY) / 2,
+          moved: true,
+        };
+        albumTouchRef.current = null;
+        isAlbumDraggingRef.current = false;
+        suppressClickRef.current = Date.now();
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0];
+        touchStartRef.current = { t: Date.now(), x: t.clientX, y: t.clientY };
+        if (zoomRef.current.scale > 1.01) {
+          e.stopPropagation();
+          pinchRef.current = {
+            mode: 'pan',
+            startDist: 1,
+            startScale: zoomRef.current.scale,
+            startX: zoomRef.current.x,
+            startY: zoomRef.current.y,
+            lastMidX: t.clientX,
+            lastMidY: t.clientY,
+            moved: false,
+          };
+        }
+      }
+    };
+    const zoomTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+      const g = pinchRef.current;
+      if (!g || !isActive) return;
+      if (g.mode === 'pinch' && e.touches.length === 2) {
+        e.stopPropagation();
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        const midX = (a.clientX + b.clientX) / 2;
+        const midY = (a.clientY + b.clientY) / 2;
+        const scale = Math.max(1, Math.min(4, g.startScale * (dist / g.startDist)));
+        const cur = zoomRef.current;
+        setZoom(clampZoom(scale, cur.x + (midX - g.lastMidX), cur.y + (midY - g.lastMidY)));
+        g.lastMidX = midX;
+        g.lastMidY = midY;
+        suppressClickRef.current = Date.now();
+      } else if (g.mode === 'pan' && e.touches.length === 1) {
+        e.stopPropagation();
+        const t = e.touches[0];
+        const dx = t.clientX - g.lastMidX;
+        const dy = t.clientY - g.lastMidY;
+        if (Math.abs(t.clientX - (touchStartRef.current?.x ?? t.clientX)) > 6 ||
+            Math.abs(t.clientY - (touchStartRef.current?.y ?? t.clientY)) > 6) {
+          g.moved = true;
+          suppressClickRef.current = Date.now();
+        }
+        const cur = zoomRef.current;
+        setZoom(clampZoom(cur.scale, cur.x + dx, cur.y + dy));
+        g.lastMidX = t.clientX;
+        g.lastMidY = t.clientY;
+      }
+    };
+    const zoomTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!isActive) return;
+      const g = pinchRef.current;
+      if (g?.mode === 'pinch') {
+        e.stopPropagation();
+        suppressClickRef.current = Date.now();
+        if (zoomRef.current.scale < 1.08) {
+          resetZoom();
+        } else if (e.touches.length === 1) {
+          const t = e.touches[0];
+          pinchRef.current = { ...g, mode: 'pan', lastMidX: t.clientX, lastMidY: t.clientY, moved: true };
+          touchStartRef.current = { t: Date.now(), x: t.clientX, y: t.clientY };
+          return;
+        }
+        pinchRef.current = null;
+        return;
+      }
+      if (g?.mode === 'pan') {
+        e.stopPropagation();
+        pinchRef.current = null;
+        if (g.moved) suppressClickRef.current = Date.now();
+      }
+      // Double-tap detection (tap = short, near-stationary single touch)
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (e.touches.length !== 0 || !start) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const isTap = Date.now() - start.t < 300 &&
+        Math.hypot(t.clientX - start.x, t.clientY - start.y) < 12;
+      if (!isTap) { tapRef.current = null; return; }
+      const prev = tapRef.current;
+      if (prev && Date.now() - prev.t < 320 &&
+          Math.hypot(t.clientX - prev.x, t.clientY - prev.y) < 48) {
+        tapRef.current = null;
+        suppressClickRef.current = Date.now();
+        if (item.kind === 'video' || isAlbum) togglePlay();
+        if (zoomRef.current.scale > 1.01) {
+          resetZoom();
+        } else {
+          const el = stageRef.current;
+          const rect = el?.getBoundingClientRect();
+          const cx = rect ? t.clientX - rect.left - rect.width / 2 : 0;
+          const cy = rect ? t.clientY - rect.top - rect.height / 2 : 0;
+          setZoom(clampZoom(2, -cx, -cy));
+        }
+      } else {
+        tapRef.current = { t: Date.now(), x: t.clientX, y: t.clientY };
+      }
+    };
+    const zoomWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+      if (!isActive || !(e.ctrlKey || e.metaKey)) return;
+      e.stopPropagation();
+      const cur = zoomRef.current;
+      const scale = Math.max(1, Math.min(4, cur.scale * Math.exp(-e.deltaY * 0.002)));
+      setZoom(scale < 1.05 ? { scale: 1, x: 0, y: 0 } : clampZoom(scale, cur.x, cur.y));
+    };
+
     const handleStageClick = () => {
       const now = Date.now();
+      if (now - suppressClickRef.current < 350) return;
       if (now - lastSwipeEndRef.current < 260) return;
       if (lastFeedDragEndRef && now - lastFeedDragEndRef.current < 260) return;
 
@@ -673,8 +851,14 @@ export const FeedSlide = memo(
 
     return (
       <div
-        className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#050508] select-none"
+        ref={stageRef}
+        className="relative flex h-full w-full touch-none items-center justify-center overflow-hidden bg-[#050508] select-none"
         onClick={handleStageClick}
+        onTouchStartCapture={zoomTouchStart}
+        onTouchMoveCapture={zoomTouchMove}
+        onTouchEndCapture={zoomTouchEnd}
+        onTouchCancelCapture={zoomTouchEnd}
+        onWheelCapture={zoomWheel}
       >
         {/* Lightweight ambient blurred backdrop on active slide only */}
         {ambientBackdropUrl && fitMode === 'contain' && (
@@ -713,6 +897,13 @@ export const FeedSlide = memo(
           </div>
         )}
 
+        <div
+          className="absolute inset-0 z-10 will-change-transform"
+          style={{
+            transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.scale})`,
+            transition: pinchRef.current ? 'none' : 'transform 220ms ease-out',
+          }}
+        >
         {/* VIDEO RENDERER: slot === 1 (next slide) preloads frames ahead of UP swipe */}
         {mediaUrl && !loadError && item.kind === 'video' && (
           <video
@@ -892,11 +1083,11 @@ export const FeedSlide = memo(
                 setFullImageLoaded(true);
               }}
               onError={() => setDecodeError('图片文件损坏或格式暂不支持')}
-              className={`relative max-h-full max-w-full transition-transform duration-300 ease-out ${
+              className={`relative max-h-full max-w-full ${
                 fitMode === 'cover' && !effectiveZoomed
                   ? 'h-full w-full object-cover'
                   : 'h-full w-full object-contain'
-              } ${effectiveZoomed ? 'scale-[1.75] cursor-zoom-out' : ''}`}
+              } ${effectiveZoomed ? 'cursor-zoom-out' : ''}`}
             />
 
             {/* Quick zoom toggle chip for photos */}
@@ -905,7 +1096,8 @@ export const FeedSlide = memo(
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setPhotoZoomed((z) => !z);
+                  if (zoom.scale > 1.01 || photoZoomed) resetZoom();
+                  else setZoom({ scale: 2, x: 0, y: 0 });
                 }}
                 className="absolute top-16 left-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-white/90 backdrop-blur-md transition hover:bg-black/65"
               >
@@ -924,6 +1116,8 @@ export const FeedSlide = memo(
             )}
           </div>
         )}
+
+        </div>
 
         {/* Center paused overlay indicator for video and album (hidden in pure mode, playback stays paused) */}
         {isActive &&
