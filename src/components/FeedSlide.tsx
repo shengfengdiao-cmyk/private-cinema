@@ -38,6 +38,7 @@ export interface FeedSlideHandle {
   togglePlay: () => void;
   seekBy: (deltaSec: number) => void;
   stepSlide: (delta: -1 | 1) => void;
+  resetZoom: () => void;
 }
 
 interface FeedSlideProps {
@@ -57,6 +58,7 @@ interface FeedSlideProps {
   onUnmuteRequest: () => void;
   onEnded: () => void;
   onDurationResolved?: (id: string, duration: number) => void;
+  onZoomChange?: (zoomed: boolean) => void;
 }
 
 const PHOTO_SLIDESHOW_MS = 5200;
@@ -91,6 +93,7 @@ export const FeedSlide = memo(
       onUnmuteRequest,
       onEnded,
       onDurationResolved,
+      onZoomChange,
     },
     ref,
   ) {
@@ -205,6 +208,27 @@ export const FeedSlide = memo(
       decodeError || (mediaState?.id === item.id ? mediaState.error : null);
     const effectiveZoomed = isActive && (photoZoomed || zoom.scale > 1.01);
     const effectiveAutoMutedTip = isActive && showAutoMutedTip;
+
+    // Report zoomed state up (parent auto-enters pure mode while zoomed > 1x,
+    // exits on return to 1x). Only notify on boolean flips, and clear on unmount.
+    const onZoomChangeRef = useRef(onZoomChange);
+    onZoomChangeRef.current = onZoomChange;
+    const reportedZoomedRef = useRef(false);
+    useEffect(() => {
+      if (reportedZoomedRef.current !== effectiveZoomed) {
+        reportedZoomedRef.current = effectiveZoomed;
+        onZoomChangeRef.current?.(effectiveZoomed);
+      }
+    }, [effectiveZoomed]);
+    useEffect(
+      () => () => {
+        if (reportedZoomedRef.current) {
+          reportedZoomedRef.current = false;
+          onZoomChangeRef.current?.(false);
+        }
+      },
+      [],
+    );
 
     // Acquire and release Object URL lazily for local FS/IDB items
     useEffect(() => {
@@ -541,8 +565,9 @@ export const FeedSlide = memo(
         togglePlay,
         seekBy,
         stepSlide,
+        resetZoom,
       }),
-      [togglePlay, seekBy, stepSlide],
+      [togglePlay, seekBy, stepSlide, resetZoom],
     );
 
     const paintAlbumDrag = useCallback(() => {

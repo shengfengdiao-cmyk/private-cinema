@@ -179,6 +179,9 @@ export default function App() {
   const [shuffleOrder, setShuffleOrder] = useState<string[]>([]);
   const [feedIndex, setFeedIndex] = useState(0);
   const [feedPureMode, setFeedPureMode] = useState(false);
+  // Zoom past 1x auto-enters pure mode (layered over manual feedPureMode);
+  // kept out of the back-swipe nav stack so zooming doesn't add history steps.
+  const [feedZoomed, setFeedZoomed] = useState(false);
 
   // --- Upload Modal State ---
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -219,6 +222,7 @@ export default function App() {
       setHostedItems([]);
       setHostedPeopleMeta({});
       setFeedPureMode(false);
+      setFeedZoomed(false);
       setIsLocked(true);
       return;
     }
@@ -1135,7 +1139,8 @@ export default function App() {
   };
 
   const hasAnyMedia = allPlayableItems.length > 0;
-  const hideMobileNav = activeTab === 'feed' && hasAnyMedia && feedPureMode;
+  const hideMobileNav =
+    activeTab === 'feed' && hasAnyMedia && (feedPureMode || feedZoomed);
   const selectedPerson = selectedPersonId ? peopleMap[selectedPersonId] : null;
   const selectedPersonItems = useMemo(
     () =>
@@ -1296,6 +1301,7 @@ export default function App() {
               onToggleShuffle={handleToggleShuffle}
               pureMode={feedPureMode}
               onPureModeChange={setFeedPureMode}
+              onZoomChange={setFeedZoomed}
               isLocked={isLocked || showPinSetup || uploadOpen}
               canWriteLocal={canWriteLocal}
               onOpenPerson={openPersonProfile}

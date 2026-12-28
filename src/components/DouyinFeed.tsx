@@ -52,6 +52,7 @@ interface DouyinFeedProps {
   onToggleShuffle: () => void;
   pureMode?: boolean;
   onPureModeChange?: (next: boolean) => void;
+  onZoomChange?: (zoomed: boolean) => void;
   isLocked: boolean;
   canWriteLocal: boolean;
   onOpenPerson: (personId: string) => void;
@@ -110,6 +111,7 @@ export function DouyinFeed({
   onFilterModeChange,
   pureMode: controlledPureMode,
   onPureModeChange,
+  onZoomChange,
   isLocked,
   canWriteLocal,
   onOpenPerson,
@@ -149,18 +151,31 @@ export function DouyinFeed({
   const [playbackRate, setPlaybackRate] = useState(1);
   const autoAdvance = false;
   const [internalPureMode, setInternalPureMode] = useState(false);
-  const pureMode = controlledPureMode ?? internalPureMode;
+  // Manual pure mode (button / H key / back-swipe restore). Zooming past 1x
+  // layers an automatic pure mode on top: effective pure = manual || zoomed,
+  // so zooming back to 1x only exits the automatic layer and never cancels
+  // a pure mode the user entered manually.
+  const manualPureMode = controlledPureMode ?? internalPureMode;
+  const [zoomed, setZoomed] = useState(false);
+  const pureMode = manualPureMode || zoomed;
   const setPureMode = useCallback(
     (value: boolean | ((prev: boolean) => boolean)) => {
       const next =
-        typeof value === 'function' ? value(pureMode) : value;
+        typeof value === 'function' ? value(manualPureMode) : value;
       if (onPureModeChange) {
         onPureModeChange(next);
       } else {
         setInternalPureMode(next);
       }
     },
-    [pureMode, onPureModeChange],
+    [manualPureMode, onPureModeChange],
+  );
+  const handleZoomChange = useCallback(
+    (nextZoomed: boolean) => {
+      setZoomed(nextZoomed);
+      onZoomChange?.(nextZoomed);
+    },
+    [onZoomChange],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -970,6 +985,7 @@ export function DouyinFeed({
               onUnmuteRequest={handleUnmuteRequest}
               onEnded={handleActiveSlideEnded}
               onDurationResolved={onDurationResolved}
+              onZoomChange={handleZoomChange}
             />
           </div>
         ))}
@@ -993,7 +1009,15 @@ export function DouyinFeed({
       {pureMode && (
         <button
           type="button"
-          onClick={() => setPureMode(false)}
+          onClick={() => {
+            // Auto pure from zoom: exiting means zooming back to 1x.
+            // Manual pure: just turn the manual layer off.
+            if (zoomed && !manualPureMode) {
+              activeSlideRef.current?.resetZoom();
+            } else {
+              setPureMode(false);
+            }
+          }}
           className="absolute top-4 right-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-3 py-1.5 text-xs text-white/85 backdrop-blur-md transition hover:bg-black/80"
         >
           <Eye className="h-3.5 w-3.5" />
